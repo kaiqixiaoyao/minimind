@@ -70,3 +70,24 @@ class MokioMindConfig(PretrainedConfig):
             if self.inference_rope_scaling
             else None
         )
+
+
+#rmsnorm类
+import torch
+import torch.nn as nn
+
+class RMSNorm(torch.nn.Module):
+    #__init__初始化
+    def __init__(self,dim:int,eps: float = 1e-5):
+        super().__init__()
+        self.dim = dim
+        self.eps = eps
+        self.weight = nn.Parameter(torch.ones(dim))
+
+    #_norm计算均值和方差
+    def _norm(self, x):
+        return torch.rsqrt((x.pow(2).mean(dim=-1, keepdim=True) + self.eps))*x
+
+    #forward方法计算均值和方差，并进行标准化和缩放
+    def forward(self, x):
+        return self.weight * self._norm(x.float()).type_as(x)
