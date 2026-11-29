@@ -72,14 +72,17 @@ class MokioMindConfig(PretrainedConfig):
         )
 
 
-#rmsnorm类
 import torch
-import torch.nn as nn
 import math
-from typing import Optional, Tuple
-from torch.nn import functional as F
-from .activation_functions import ACT2FN
+import torch.nn as nn
+from torch.nn import init
+from typing import Optional, Tuple, List, Union
+import torch.nn.functional as F
+from transformers.activations import ACT2FN
+from transformers import PreTrainedModel, GenerationMixin, PretrainedConfig
+from transformers.modeling_outputs import CausalLMOutputWithPast
 
+#rmsnorm类
 class RMSNorm(torch.nn.Module):
     #__init__初始化
     def __init__(self,dim:int,eps: float = 1e-5):
@@ -541,7 +544,7 @@ class MokioMindModel(nn.Module):
         )
         self.norm = RMSNorm(config.hidden_size, eps=config.rms_norm_eps)
 
-        #RoPE频率预计算，存储在模型中，避免每次前向传播都计算
+        #RoPE
         freqs_cos, freqs_sin = precompute_freqs(
             dim=config.hidden_size // config.num_attention_heads,
             end=config.max_position_embeddings,
@@ -609,14 +612,16 @@ class MokioMindModel(nn.Module):
 
         return hidden_states, presents, aux_loss
 
-
+#封装
 class MokioMindForCausalLM(PreTrainedModel, GenerationMixin):
     config_class = MokioMindConfig
 
     def __init__(self, config: MokioMindConfig):
         super().__init__(config)
         self.model = MokioMindModel(config)
+        
         self.lm_head = nn.Linear(config.hidden_size, config.vocab_size, bias=False)
+        #将lm_head的权重与embedding层的权重共享
         self.model.embed_tokens.weight = self.lm_head.weight
 
     def forward(
@@ -636,7 +641,8 @@ class MokioMindForCausalLM(PreTrainedModel, GenerationMixin):
             use_cache=use_cache,
             **args,
         )
-
+        #logits_to_keep是整数，就保留最后n个位置
+        #生成的时候只需要最后的logits来预测下一个token
         slice_indices = (
             slice(-logits_to_keep, None)
             if isinstance(logits_to_keep, int)
